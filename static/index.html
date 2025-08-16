@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <title>Поиск заказа</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root { --bg:#0b1220; --card:#101a2b; --muted:#7f8ea3; --text:#e8eef7; --accent:#4aa8ff; --ok:#3ecf8e; --err:#ff6b6b; }
+        * { box-sizing: border-box; }
+        body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+        .container { max-width: 880px; margin: 40px auto; padding: 0 16px; }
+        h1 { font-size: 28px; margin: 0 0 16px; }
+        .sub { color: var(--muted); margin-bottom: 24px; }
+        .search { display: flex; gap: 12px; }
+        .search input {
+            flex: 1; padding: 14px 16px; border: 1px solid #1f2b42; border-radius: 12px;
+            background: #0f1727; color: var(--text); outline: none;
+        }
+        .search button {
+            padding: 14px 18px; border: 0; border-radius: 12px; background: var(--accent); color: #06111e;
+            font-weight: 600; cursor: pointer;
+        }
+        .row { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+        @media (min-width: 850px) { .row { grid-template-columns: 1.1fr 1fr; } }
+
+        .card { background: var(--card); border: 1px solid #1f2b42; border-radius: 16px; padding: 16px; }
+        .card h3 { margin: 0 0 10px; font-size: 18px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px; }
+        .k { color: var(--muted); }
+        .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:#15233a; color:#cfe3ff; font-size:12px; }
+        .muted { color: var(--muted); }
+        .ok { color: var(--ok); }
+        .err { color: var(--err); }
+        pre {
+            margin: 0; padding: 12px; max-height: 420px; overflow: auto;
+            background: #0a1322; border: 1px solid #1f2b42; border-radius: 12px;
+            font-size: 12.5px; line-height: 1.5;
+        }
+        .items { display: grid; gap: 10px; }
+        .item { border: 1px dashed #25406b; padding: 10px; border-radius: 10px; }
+        .footer { margin-top: 24px; color: var(--muted); font-size: 13px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Поиск заказа</h1>
+    <div class="sub">Введи <code>order_id</code> и нажми «Найти»</div>
+
+    <div class="search">
+        <input id="orderId" placeholder="например: b563feb7b2b84b6test" />
+        <button id="btn">Найти</button>
+    </div>
+
+    <div id="status" class="sub"></div>
+
+    <div class="row">
+        <div class="card">
+            <h3>Краткая информация</h3>
+            <div class="grid">
+                <div class="kv"><div class="k">Order ID</div><div id="f-order"></div></div>
+                <div class="kv"><div class="k">Трек</div><div id="f-track"></div></div>
+                <div class="kv"><div class="k">Сумма</div><div id="f-amount"></div></div>
+                <div class="kv"><div class="k">Валюта</div><div id="f-currency"></div></div>
+                <div class="kv"><div class="k">Создан</div><div id="f-date"></div></div>
+                <div class="kv"><div class="k">Клиент</div><div id="f-name"></div></div>
+            </div>
+
+            <h3 style="margin-top:16px;">Товары</h3>
+            <div id="items" class="items muted">нет данных</div>
+        </div>
+
+        <div class="card">
+            <h3 style="display:flex;justify-content:space-between;align-items:center;">
+                Полный JSON
+                <button id="copy" style="padding:6px 10px;border:1px solid #1f2b42;background:#0f1727;color:#cfe3ff;border-radius:8px;cursor:pointer;">Копировать</button>
+            </h3>
+            <pre id="json">{}</pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    const $ = (id) => document.getElementById(id);
+    const btn = $('btn');
+    const status = $('status');
+
+    function setStatus(text, cls='muted') {
+        status.className = 'sub ' + cls;
+        status.textContent = text;
+    }
+
+    function fmtMoney(v) {
+        if (v === undefined || v === null || isNaN(Number(v))) return '—';
+        return Number(v).toLocaleString('ru-RU');
+    }
+
+    function setKV(id, val) {
+        $(id).textContent = (val ?? '') === '' ? '—' : val;
+    }
+
+    function renderItems(items) {
+        const box = $('items');
+        box.innerHTML = '';
+        if (!Array.isArray(items) || items.length === 0) {
+            box.classList.add('muted');
+            box.textContent = 'нет данных';
+            return;
+        }
+        box.classList.remove('muted');
+        items.forEach((it, i) => {
+            const el = document.createElement('div');
+            el.className = 'item';
+            el.innerHTML = `
+          <div><b>${(it.name ?? '—')}</b></div>
+          <div class="muted">Бренд: ${(it.brand ?? '—')}</div>
+          <div class="muted">Цена: ${fmtMoney(it.price)} | Кол-во: 1 | Итого: ${fmtMoney(it.total_price)}</div>
+          <div class="muted">Артикул: ${(it.nm_id ?? '—')} | chrt_id: ${(it.chrt_id ?? '—')}</div>
+        `;
+            box.appendChild(el);
+        });
+    }
+
+    async function fetchOrder() {
+        const id = $('orderId').value.trim();
+        if (!id) { setStatus('Введите order_id', 'err'); return; }
+
+        setStatus('Загружаю…');
+        try {
+            const res = await fetch(`http://localhost:8081/order/${encodeURIComponent(id)}`);
+            console.log(res);
+            if (!res.ok) {
+                if (res.status === 404) setStatus('Заказ не найден', 'err');
+                else setStatus(`Ошибка сервера: ${res.status}`, 'err');
+                $('json').textContent = '{}';
+                renderItems([]);
+                setKV('f-order',''); setKV('f-track',''); setKV('f-amount',''); setKV('f-currency',''); setKV('f-date',''); setKV('f-name','');
+                return;
+            }
+            const data = await res.json();
+
+            // рендер краткой информации
+            setKV('f-order', data.order_uid);
+            setKV('f-track', data.track_number);
+            setKV('f-amount', fmtMoney(data?.payment?.amount));
+            setKV('f-currency', data?.payment?.currency || '—');
+            setKV('f-date', data?.date_created || '—');
+            setKV('f-name', data?.delivery?.name || '—');
+
+            // товары
+            renderItems(data.items);
+
+            // полный JSON
+            $('json').textContent = JSON.stringify(data, null, 2);
+            setStatus('Готово', 'ok');
+        } catch (e) {
+            console.error(e);
+            setStatus('Не удалось получить данные (проверь сервер)', 'err');
+        }
+    }
+
+    btn.addEventListener('click', fetchOrder);
+    $('orderId').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') fetchOrder();
+    });
+
+    $('copy').addEventListener('click', async () => {
+        const text = $('json').textContent;
+        try {
+            await navigator.clipboard.writeText(text);
+            setStatus('JSON скопирован', 'ok');
+        } catch {
+            setStatus('Не удалось скопировать', 'err');
+        }
+    });
+</script>
+</body>
+</html>
