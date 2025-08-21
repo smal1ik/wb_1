@@ -35,8 +35,9 @@ func restoreCache() {
 func Set(orderId string, data []byte) {
 	if _, exists := cache[orderId]; !exists {
 		if len(orderKeys) >= limitCache {
+			oldest := orderKeys[0]
 			orderKeys = orderKeys[1:]
-			delete(cache, orderId)
+			delete(cache, oldest)
 		}
 		cache[orderId] = data
 		orderKeys = append(orderKeys, orderId)
